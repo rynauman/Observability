@@ -1,0 +1,411 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "name": "Introduction",
+      "content": {
+        "json": "# VM and Storage Cost Projection from v1-2 and Regional Pricing Changes\nSingle subscription; multi-select charge regions. Best-effort billing-name mapping. Use complete calendar months for comparable totals. Current/edge months are partial.\n\nExpand Month > Region > Subscription > Service Group > Billing Subcategory to drill into costs. No meter-level rows.\n\nVM pricing: listed legacy families use 25% worldwide; Intel v7 uses 0%; other VM families use the regional rate. These increases do not stack.\n\n**HTTP 429 means throttled, not zero cost.** Stop refreshes and wait for the API's retry-after interval before one retry. This workbook has no automatic backoff or cache.\n\n**Storage uses an embedded allowlist:** unlisted storage billing names are omitted. VM compute charges are retained and priced by billing-family rules. Reconcile with Cost Analysis before relying on totals. In edit mode inspect each cost query's original response: any NextLink means incomplete data; do not use those totals."
+      }
+    },
+    {
+      "type": 9,
+      "name": "Parameters",
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "subscription",
+            "version": "KqlParameterItem/1.0",
+            "name": "Subscription",
+            "type": 6,
+            "isRequired": true,
+            "multiSelect": false,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "includeAll": false
+            }
+          },
+          {
+            "id": "period",
+            "version": "KqlParameterItem/1.0",
+            "name": "Period",
+            "type": 4,
+            "isRequired": true,
+            "value": {
+              "durationMs": 2592000000
+            },
+            "typeSettings": {
+              "allowCustom": true,
+              "selectableValues": [
+                {
+                  "durationMs": 2592000000
+                },
+                {
+                  "durationMs": 7776000000
+                },
+                {
+                  "durationMs": 15552000000
+                },
+                {
+                  "durationMs": 31536000000
+                }
+              ]
+            }
+          },
+          {
+            "id": "regions",
+            "version": "KqlParameterItem/1.0",
+            "name": "Regions",
+            "type": 2,
+            "isRequired": true,
+            "multiSelect": true,
+            "quote": "\"",
+            "delimiter": ",",
+            "defaultValue": "value::all",
+            "typeSettings": {
+              "additionalResourceOptions": [
+                "value::all"
+              ],
+              "selectAllValue": "*"
+            },
+            "queryType": 12,
+            "query": "{\"version\":\"ARMEndpoint/1.0\",\"method\":\"GET\",\"path\":\"/subscriptions/{Subscription:id}/locations\",\"data\":null,\"headers\":[],\"urlParams\":[{\"key\":\"api-version\",\"value\":\"2022-12-01\"}],\"batchDisabled\":true,\"transformers\":[{\"type\":\"jsonpath\",\"settings\":{\"tablePath\":\"$.value[*]\",\"columns\":[{\"columnid\":\"value\",\"path\":\"$.name\"},{\"columnid\":\"label\",\"path\":\"$.displayName\"}]}}]}"
+          }
+        ],
+        "style": "above"
+      }
+    },
+    {
+      "type": 9,
+      "name": "Internal cost filters",
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "VM-filter",
+            "version": "KqlParameterItem/1.0",
+            "name": "VMFilter",
+            "type": 1,
+            "isRequired": true,
+            "isHiddenWhenLocked": true,
+            "criteriaData": [
+              {
+                "criteriaContext": {
+                  "leftOperand": "Regions",
+                  "operator": "contains",
+                  "rightValType": "static",
+                  "rightVal": "*",
+                  "resultValType": "static",
+                  "resultVal": "{\"dimensions\":{\"name\":\"MeterCategory\",\"operator\":\"In\",\"values\":[\"Virtual Machines\"]}}"
+                }
+              },
+              {
+                "criteriaContext": {
+                  "operator": "Default",
+                  "resultValType": "static",
+                  "resultVal": "{\"and\":[{\"dimensions\":{\"name\":\"MeterCategory\",\"operator\":\"In\",\"values\":[\"Virtual Machines\"]}},{\"dimensions\":{\"name\":\"ResourceLocation\",\"operator\":\"In\",\"values\":[{Regions}]}}]}"
+                }
+              }
+            ]
+          },
+          {
+            "id": "Storage-filter",
+            "version": "KqlParameterItem/1.0",
+            "name": "StorageFilter",
+            "type": 1,
+            "isRequired": true,
+            "isHiddenWhenLocked": true,
+            "criteriaData": [
+              {
+                "criteriaContext": {
+                  "leftOperand": "Regions",
+                  "operator": "contains",
+                  "rightValType": "static",
+                  "rightVal": "*",
+                  "resultValType": "static",
+                  "resultVal": "{\"or\":[{\"and\":[{\"dimensions\":{\"name\":\"MeterCategory\",\"operator\":\"In\",\"values\":[\"Storage\"]}},{\"dimensions\":{\"name\":\"MeterSubCategory\",\"operator\":\"In\",\"values\":[\"Hot Block Blob\",\"Cool Block Blob\",\"Cold Block Blob\",\"Archive Block Blob\",\"Premium Block Blob\",\"Premium Page Blob\",\"Premium Files\",\"Premium Files v2\",\"Provisioned v2 Files\",\"Hot Files\",\"Cool Files\",\"Premium SSD Managed Disks\",\"Premium SSD v2\",\"Premium SSD v2 Managed Disks\",\"Standard SSD Managed Disks\",\"Standard HDD Managed Disks\",\"Ultra Disks\",\"Ultra Disks Managed Disks\"]}}]},{\"and\":[{\"dimensions\":{\"name\":\"MeterCategory\",\"operator\":\"In\",\"values\":[\"Azure NetApp Files\"]}},{\"dimensions\":{\"name\":\"Meter\",\"operator\":\"In\",\"values\":[\"Standard Capacity\",\"Premium Capacity\",\"Ultra Capacity\",\"Standard Storage\",\"Premium Storage\",\"Ultra Storage\"]}}]}]}"
+                }
+              },
+              {
+                "criteriaContext": {
+                  "operator": "Default",
+                  "resultValType": "static",
+                  "resultVal": "{\"and\":[{\"or\":[{\"and\":[{\"dimensions\":{\"name\":\"MeterCategory\",\"operator\":\"In\",\"values\":[\"Storage\"]}},{\"dimensions\":{\"name\":\"MeterSubCategory\",\"operator\":\"In\",\"values\":[\"Hot Block Blob\",\"Cool Block Blob\",\"Cold Block Blob\",\"Archive Block Blob\",\"Premium Block Blob\",\"Premium Page Blob\",\"Premium Files\",\"Premium Files v2\",\"Provisioned v2 Files\",\"Hot Files\",\"Cool Files\",\"Premium SSD Managed Disks\",\"Premium SSD v2\",\"Premium SSD v2 Managed Disks\",\"Standard SSD Managed Disks\",\"Standard HDD Managed Disks\",\"Ultra Disks\",\"Ultra Disks Managed Disks\"]}}]},{\"and\":[{\"dimensions\":{\"name\":\"MeterCategory\",\"operator\":\"In\",\"values\":[\"Azure NetApp Files\"]}},{\"dimensions\":{\"name\":\"Meter\",\"operator\":\"In\",\"values\":[\"Standard Capacity\",\"Premium Capacity\",\"Ultra Capacity\",\"Standard Storage\",\"Premium Storage\",\"Ultra Storage\"]}}]}]},{\"dimensions\":{\"name\":\"ResourceLocation\",\"operator\":\"In\",\"values\":[{Regions}]}}]}"
+                }
+              }
+            ]
+          }
+        ],
+        "style": "above",
+        "doNotRunWhenHidden": false
+      },
+      "conditionalVisibility": {
+        "parameterName": "Regions",
+        "comparison": "isEqualTo",
+        "value": ""
+      }
+    },
+    {
+      "type": 3,
+      "name": "VM cost API",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "{\"version\":\"ARMEndpoint/1.0\",\"method\":\"POST\",\"path\":\"/subscriptions/{Subscription:id}/providers/Microsoft.CostManagement/query\",\"data\":\"{\\\"type\\\":\\\"ActualCost\\\",\\\"timeframe\\\":\\\"Custom\\\",\\\"timePeriod\\\":{\\\"from\\\":\\\"{Period:startISO}\\\",\\\"to\\\":\\\"{Period:endISO}\\\"},\\\"dataset\\\":{\\\"granularity\\\":\\\"Monthly\\\",\\\"aggregation\\\":{\\\"totalCost\\\":{\\\"name\\\":\\\"Cost\\\",\\\"function\\\":\\\"Sum\\\"}},\\\"grouping\\\":[{\\\"type\\\":\\\"Dimension\\\",\\\"name\\\":\\\"ResourceLocation\\\"},{\\\"type\\\":\\\"Dimension\\\",\\\"name\\\":\\\"MeterSubCategory\\\"}],\\\"filter\\\":{VMFilter}}}\",\"headers\":[{\"key\":\"ClientType\",\"value\":\"AzureMonthlyCostProjectionWorkbook\"}],\"urlParams\":[{\"key\":\"api-version\",\"value\":\"2025-03-01\"}],\"batchDisabled\":true,\"transformers\":[{\"type\":\"jsonpath\",\"settings\":{\"tablePath\":\"$.properties.rows[*]\",\"columns\":[{\"columnid\":\"BaseCost\",\"path\":\"$[0]\"},{\"columnid\":\"MonthRaw\",\"path\":\"$[1]\",\"columnType\":\"string\"},{\"columnid\":\"Region\",\"path\":\"$[2]\"},{\"columnid\":\"Currency\",\"path\":\"$[4]\"},{\"columnid\":\"VMMarker\",\"path\":\"$[0]\"},{\"columnid\":\"BillingSubcategory\",\"path\":\"$[3]\"},{\"columnid\":\"VMBillingSubcategory\",\"path\":\"$[3]\"},{\"columnid\":\"MonthSort\",\"path\":\"$[1]\",\"columnType\":\"string\",\"substringRegexMatch\":\"^([0-9]{4})-?([0-9]{2})(?:-?[0-9]{2})?(?:T.*)?$\",\"substringReplace\":\"$1$2\"},{\"columnid\":\"MonthRange28\",\"path\":\"$[1]\",\"columnType\":\"string\",\"substringRegexMatch\":\"^([0-9]{4})-?0?([1-9]|1[0-2])(?:-?[0-9]{2})?(?:T.*)?$\",\"substringReplace\":\"$2/1/$1-$2/28/$1\"},{\"columnid\":\"MonthRange29\",\"path\":\"$[1]\",\"columnType\":\"string\",\"substringRegexMatch\":\"^([0-9]{4})-?0?([1-9]|1[0-2])(?:-?[0-9]{2})?(?:T.*)?$\",\"substringReplace\":\"$2/1/$1-$2/29/$1\"},{\"columnid\":\"MonthRange30\",\"path\":\"$[1]\",\"columnType\":\"string\",\"substringRegexMatch\":\"^([0-9]{4})-?0?([1-9]|1[0-2])(?:-?[0-9]{2})?(?:T.*)?$\",\"substringReplace\":\"$2/1/$1-$2/30/$1\"},{\"columnid\":\"MonthRange31\",\"path\":\"$[1]\",\"columnType\":\"string\",\"substringRegexMatch\":\"^([0-9]{4})-?0?([1-9]|1[0-2])(?:-?[0-9]{2})?(?:T.*)?$\",\"substringReplace\":\"$2/1/$1-$2/31/$1\"}]}}]}",
+        "queryType": 12,
+        "size": 0,
+        "title": "VM cost API",
+        "showExportToExcel": true,
+        "gridSettings": {
+          "rowLimit": 10000
+        },
+        "doNotRunWhenHidden": false
+      },
+      "isHiddenWhenLocked": true,
+      "conditionalVisibility": {
+        "parameterName": "Regions",
+        "comparison": "isEqualTo",
+        "value": ""
+      }
+    },
+    {
+      "type": 3,
+      "name": "Storage cost API",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "{\"version\":\"ARMEndpoint/1.0\",\"method\":\"POST\",\"path\":\"/subscriptions/{Subscription:id}/providers/Microsoft.CostManagement/query\",\"data\":\"{\\\"type\\\":\\\"ActualCost\\\",\\\"timeframe\\\":\\\"Custom\\\",\\\"timePeriod\\\":{\\\"from\\\":\\\"{Period:startISO}\\\",\\\"to\\\":\\\"{Period:endISO}\\\"},\\\"dataset\\\":{\\\"granularity\\\":\\\"Monthly\\\",\\\"aggregation\\\":{\\\"totalCost\\\":{\\\"name\\\":\\\"Cost\\\",\\\"function\\\":\\\"Sum\\\"}},\\\"grouping\\\":[{\\\"type\\\":\\\"Dimension\\\",\\\"name\\\":\\\"ResourceLocation\\\"},{\\\"type\\\":\\\"Dimension\\\",\\\"name\\\":\\\"MeterSubCategory\\\"}],\\\"filter\\\":{StorageFilter}}}\",\"headers\":[{\"key\":\"ClientType\",\"value\":\"AzureMonthlyCostProjectionWorkbook\"}],\"urlParams\":[{\"key\":\"api-version\",\"value\":\"2025-03-01\"}],\"batchDisabled\":true,\"transformers\":[{\"type\":\"jsonpath\",\"settings\":{\"tablePath\":\"$.properties.rows[*]\",\"columns\":[{\"columnid\":\"BaseCost\",\"path\":\"$[0]\"},{\"columnid\":\"MonthRaw\",\"path\":\"$[1]\",\"columnType\":\"string\"},{\"columnid\":\"Region\",\"path\":\"$[2]\"},{\"columnid\":\"Currency\",\"path\":\"$[4]\"},{\"columnid\":\"BillingSubcategory\",\"path\":\"$[3]\"},{\"columnid\":\"MonthSort\",\"path\":\"$[1]\",\"columnType\":\"string\",\"substringRegexMatch\":\"^([0-9]{4})-?([0-9]{2})(?:-?[0-9]{2})?(?:T.*)?$\",\"substringReplace\":\"$1$2\"},{\"columnid\":\"MonthRange28\",\"path\":\"$[1]\",\"columnType\":\"string\",\"substringRegexMatch\":\"^([0-9]{4})-?0?([1-9]|1[0-2])(?:-?[0-9]{2})?(?:T.*)?$\",\"substringReplace\":\"$2/1/$1-$2/28/$1\"},{\"columnid\":\"MonthRange29\",\"path\":\"$[1]\",\"columnType\":\"string\",\"substringRegexMatch\":\"^([0-9]{4})-?0?([1-9]|1[0-2])(?:-?[0-9]{2})?(?:T.*)?$\",\"substringReplace\":\"$2/1/$1-$2/29/$1\"},{\"columnid\":\"MonthRange30\",\"path\":\"$[1]\",\"columnType\":\"string\",\"substringRegexMatch\":\"^([0-9]{4})-?0?([1-9]|1[0-2])(?:-?[0-9]{2})?(?:T.*)?$\",\"substringReplace\":\"$2/1/$1-$2/30/$1\"},{\"columnid\":\"MonthRange31\",\"path\":\"$[1]\",\"columnType\":\"string\",\"substringRegexMatch\":\"^([0-9]{4})-?0?([1-9]|1[0-2])(?:-?[0-9]{2})?(?:T.*)?$\",\"substringReplace\":\"$2/1/$1-$2/31/$1\"}]}}]}",
+        "queryType": 12,
+        "size": 0,
+        "title": "Storage cost API",
+        "showExportToExcel": true,
+        "gridSettings": {
+          "rowLimit": 10000
+        },
+        "doNotRunWhenHidden": false
+      },
+      "isHiddenWhenLocked": true,
+      "conditionalVisibility": {
+        "parameterName": "Regions",
+        "comparison": "isEqualTo",
+        "value": ""
+      }
+    },
+    {
+      "type": 3,
+      "name": "Monthly regional service costs",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "{\"version\":\"Merge/1.0\",\"merges\":[{\"id\":\"combined-costs\",\"mergeType\":\"union\",\"leftTable\":\"VM cost API\",\"rightTable\":\"Storage cost API\"}],\"projectRename\":[{\"originalName\":\"MonthRaw\",\"mergedName\":\"MonthRaw\",\"fromId\":\"unknown\"},{\"originalName\":\"MonthSort\",\"mergedName\":\"MonthSort\",\"fromId\":\"unknown\"},{\"originalName\":\"MonthRange28\",\"mergedName\":\"MonthRange28\",\"fromId\":\"unknown\"},{\"originalName\":\"MonthRange29\",\"mergedName\":\"MonthRange29\",\"fromId\":\"unknown\"},{\"originalName\":\"MonthRange30\",\"mergedName\":\"MonthRange30\",\"fromId\":\"unknown\"},{\"originalName\":\"MonthRange31\",\"mergedName\":\"MonthRange31\",\"fromId\":\"unknown\"},{\"originalName\":\"Region\",\"mergedName\":\"Region\",\"fromId\":\"unknown\"},{\"originalName\":\"BaseCost\",\"mergedName\":\"BaseCost\",\"fromId\":\"unknown\"},{\"originalName\":\"[Added column]\",\"mergedName\":\"IncreasePercent\",\"fromId\":null,\"isNewItem\":true,\"newItemData\":[{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"25\",\"leftOperand\":\"VMBillingSubcategory\",\"rightVal\":\"(?:^|[^a-zA-Z0-9])(?:[bBdDgG](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|[fFlL](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[sS][aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|(?:[nN][pP]|[hH][cC])(?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|[aAdD](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[_ -]?[vV]2|[fFlL](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[sS][aAbBcCdDeEiIlLmMpPrRsStTzZ]*[_ -]?[vV]2|[lL])(?=$|[/_,;()]|[ -](?:[sS][eE][rR][iI][eE][sS]|[wW][iI][nN][dD][oO][wW][sS]|[lL][iI][nN][uU][xX]|[pP][rR][oO][mM][oO])\\\\b)\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"0\",\"leftOperand\":\"VMBillingSubcategory\",\"rightVal\":\"^(?!.*(?:[aA][mM][dD]|[aA][rR][mM]|[cC][oO][bB][aA][lL][tT]))(?:.*(?:^|[^a-zA-Z0-9])[dDeEfFmM](?:[0-9]+(?:-[0-9]+)?)?[b-oB-Oq-zQ-Z]*[_ -]?[vV]7(?=$|[/_,;()]|[ -](?:[sS][eE][rR][iI][eE][sS]|[wW][iI][nN][dD][oO][wW][sS]|[lL][iI][nN][uU][xX]|[pP][rR][oO][mM][oO])\\\\b)|.*(?:[iI][nN][tT][eE][lL].*[vV]7|[vV]7.*[iI][nN][tT][eE][lL]))\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"9.0\",\"leftOperand\":\"Region\",\"rightVal\":\"^([wW][eE][sS][tT][eE][uU][rR][oO][pP][eE]|[wW][eE][sS][tT]\\\\ [eE][uU][rR][oO][pP][eE]|[eE][uU]\\\\ [wW][eE][sS][tT]\\\\ \\\\([aA][mM][sS][tT][eE][rR][dD][aA][mM]\\\\))$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"17.0\",\"leftOperand\":\"Region\",\"rightVal\":\"^([nN][oO][rR][tT][hH][eE][uU][rR][oO][pP][eE]|[nN][oO][rR][tT][hH]\\\\ [eE][uU][rR][oO][pP][eE]|[eE][uU]\\\\ [nN][oO][rR][tT][hH]\\\\ \\\\([dD][uU][bB][lL][iI][nN]\\\\))$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"11.0\",\"leftOperand\":\"Region\",\"rightVal\":\"^([fF][rR][aA][nN][cC][eE][cC][eE][nN][tT][rR][aA][lL]|[fF][rR][aA][nN][cC][eE]\\\\ [cC][eE][nN][tT][rR][aA][lL])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"11.0\",\"leftOperand\":\"Region\",\"rightVal\":\"^([fF][rR][aA][nN][cC][eE][sS][oO][uU][tT][hH]|[fF][rR][aA][nN][cC][eE]\\\\ [sS][oO][uU][tT][hH])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"9.0\",\"leftOperand\":\"Region\",\"rightVal\":\"^([nN][oO][rR][wW][aA][yY][eE][aA][sS][tT]|[nN][oO][rR][wW][aA][yY]\\\\ [eE][aA][sS][tT])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"9.0\",\"leftOperand\":\"Region\",\"rightVal\":\"^([nN][oO][rR][wW][aA][yY][wW][eE][sS][tT]|[nN][oO][rR][wW][aA][yY]\\\\ [wW][eE][sS][tT])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"8.0\",\"leftOperand\":\"Region\",\"rightVal\":\"^([sS][oO][uU][tT][hH][eE][aA][sS][tT][aA][sS][iI][aA]|[sS][oO][uU][tT][hH][eE][aA][sS][tT]\\\\ [aA][sS][iI][aA]|[sS][oO][uU][tT][hH][eE][aA][sS][tT]\\\\ [aA][sS][iI][aA]\\\\ \\\\([sS][iI][nN][gG][aA][pP][oO][rR][eE]\\\\))$\"}},{\"criteriaContext\":{\"operator\":\"Default\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"0\"}}]},{\"originalName\":\"[Added column]\",\"mergedName\":\"PricingRule\",\"fromId\":null,\"isNewItem\":true,\"newItemData\":[{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"static\",\"resultVal\":\"Legacy VM: flat 25%\",\"leftOperand\":\"VMBillingSubcategory\",\"rightVal\":\"(?:^|[^a-zA-Z0-9])(?:[bBdDgG](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|[fFlL](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[sS][aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|(?:[nN][pP]|[hH][cC])(?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|[aAdD](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[_ -]?[vV]2|[fFlL](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[sS][aAbBcCdDeEiIlLmMpPrRsStTzZ]*[_ -]?[vV]2|[lL])(?=$|[/_,;()]|[ -](?:[sS][eE][rR][iI][eE][sS]|[wW][iI][nN][dD][oO][wW][sS]|[lL][iI][nN][uU][xX]|[pP][rR][oO][mM][oO])\\\\b)\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"static\",\"resultVal\":\"Intel v7: exempt\",\"leftOperand\":\"VMBillingSubcategory\",\"rightVal\":\"^(?!.*(?:[aA][mM][dD]|[aA][rR][mM]|[cC][oO][bB][aA][lL][tT]))(?:.*(?:^|[^a-zA-Z0-9])[dDeEfFmM](?:[0-9]+(?:-[0-9]+)?)?[b-oB-Oq-zQ-Z]*[_ -]?[vV]7(?=$|[/_,;()]|[ -](?:[sS][eE][rR][iI][eE][sS]|[wW][iI][nN][dD][oO][wW][sS]|[lL][iI][nN][uU][xX]|[pP][rR][oO][mM][oO])\\\\b)|.*(?:[iI][nN][tT][eE][lL].*[vV]7|[vV]7.*[iI][nN][tT][eE][lL]))\"}},{\"criteriaContext\":{\"operator\":\"Default\",\"rightValType\":\"static\",\"resultValType\":\"static\",\"resultVal\":\"Regional rate\"}}]},{\"originalName\":\"[Added column]\",\"mergedName\":\"IncreaseAmount\",\"fromId\":null,\"isNewItem\":true,\"newItemData\":[{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*0.25\",\"leftOperand\":\"VMBillingSubcategory\",\"rightVal\":\"(?:^|[^a-zA-Z0-9])(?:[bBdDgG](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|[fFlL](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[sS][aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|(?:[nN][pP]|[hH][cC])(?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|[aAdD](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[_ -]?[vV]2|[fFlL](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[sS][aAbBcCdDeEiIlLmMpPrRsStTzZ]*[_ -]?[vV]2|[lL])(?=$|[/_,;()]|[ -](?:[sS][eE][rR][iI][eE][sS]|[wW][iI][nN][dD][oO][wW][sS]|[lL][iI][nN][uU][xX]|[pP][rR][oO][mM][oO])\\\\b)\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"0\",\"leftOperand\":\"VMBillingSubcategory\",\"rightVal\":\"^(?!.*(?:[aA][mM][dD]|[aA][rR][mM]|[cC][oO][bB][aA][lL][tT]))(?:.*(?:^|[^a-zA-Z0-9])[dDeEfFmM](?:[0-9]+(?:-[0-9]+)?)?[b-oB-Oq-zQ-Z]*[_ -]?[vV]7(?=$|[/_,;()]|[ -](?:[sS][eE][rR][iI][eE][sS]|[wW][iI][nN][dD][oO][wW][sS]|[lL][iI][nN][uU][xX]|[pP][rR][oO][mM][oO])\\\\b)|.*(?:[iI][nN][tT][eE][lL].*[vV]7|[vV]7.*[iI][nN][tT][eE][lL]))\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*0.09\",\"leftOperand\":\"Region\",\"rightVal\":\"^([wW][eE][sS][tT][eE][uU][rR][oO][pP][eE]|[wW][eE][sS][tT]\\\\ [eE][uU][rR][oO][pP][eE]|[eE][uU]\\\\ [wW][eE][sS][tT]\\\\ \\\\([aA][mM][sS][tT][eE][rR][dD][aA][mM]\\\\))$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*0.17\",\"leftOperand\":\"Region\",\"rightVal\":\"^([nN][oO][rR][tT][hH][eE][uU][rR][oO][pP][eE]|[nN][oO][rR][tT][hH]\\\\ [eE][uU][rR][oO][pP][eE]|[eE][uU]\\\\ [nN][oO][rR][tT][hH]\\\\ \\\\([dD][uU][bB][lL][iI][nN]\\\\))$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*0.11\",\"leftOperand\":\"Region\",\"rightVal\":\"^([fF][rR][aA][nN][cC][eE][cC][eE][nN][tT][rR][aA][lL]|[fF][rR][aA][nN][cC][eE]\\\\ [cC][eE][nN][tT][rR][aA][lL])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*0.11\",\"leftOperand\":\"Region\",\"rightVal\":\"^([fF][rR][aA][nN][cC][eE][sS][oO][uU][tT][hH]|[fF][rR][aA][nN][cC][eE]\\\\ [sS][oO][uU][tT][hH])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*0.09\",\"leftOperand\":\"Region\",\"rightVal\":\"^([nN][oO][rR][wW][aA][yY][eE][aA][sS][tT]|[nN][oO][rR][wW][aA][yY]\\\\ [eE][aA][sS][tT])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*0.09\",\"leftOperand\":\"Region\",\"rightVal\":\"^([nN][oO][rR][wW][aA][yY][wW][eE][sS][tT]|[nN][oO][rR][wW][aA][yY]\\\\ [wW][eE][sS][tT])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*0.08\",\"leftOperand\":\"Region\",\"rightVal\":\"^([sS][oO][uU][tT][hH][eE][aA][sS][tT][aA][sS][iI][aA]|[sS][oO][uU][tT][hH][eE][aA][sS][tT]\\\\ [aA][sS][iI][aA]|[sS][oO][uU][tT][hH][eE][aA][sS][tT]\\\\ [aA][sS][iI][aA]\\\\ \\\\([sS][iI][nN][gG][aA][pP][oO][rR][eE]\\\\))$\"}},{\"criteriaContext\":{\"operator\":\"Default\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"0\"}}]},{\"originalName\":\"[Added column]\",\"mergedName\":\"ProjectedCost\",\"fromId\":null,\"isNewItem\":true,\"newItemData\":[{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*1.25\",\"leftOperand\":\"VMBillingSubcategory\",\"rightVal\":\"(?:^|[^a-zA-Z0-9])(?:[bBdDgG](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|[fFlL](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[sS][aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|(?:[nN][pP]|[hH][cC])(?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*(?:[_ -]?[vV]1)?(?![_ -]?[vV][0-9])|[aAdD](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[_ -]?[vV]2|[fFlL](?:[0-9]+(?:-[0-9]+)?)?[aAbBcCdDeEiIlLmMpPrRsStTzZ]*[sS][aAbBcCdDeEiIlLmMpPrRsStTzZ]*[_ -]?[vV]2|[lL])(?=$|[/_,;()]|[ -](?:[sS][eE][rR][iI][eE][sS]|[wW][iI][nN][dD][oO][wW][sS]|[lL][iI][nN][uU][xX]|[pP][rR][oO][mM][oO])\\\\b)\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]\",\"leftOperand\":\"VMBillingSubcategory\",\"rightVal\":\"^(?!.*(?:[aA][mM][dD]|[aA][rR][mM]|[cC][oO][bB][aA][lL][tT]))(?:.*(?:^|[^a-zA-Z0-9])[dDeEfFmM](?:[0-9]+(?:-[0-9]+)?)?[b-oB-Oq-zQ-Z]*[_ -]?[vV]7(?=$|[/_,;()]|[ -](?:[sS][eE][rR][iI][eE][sS]|[wW][iI][nN][dD][oO][wW][sS]|[lL][iI][nN][uU][xX]|[pP][rR][oO][mM][oO])\\\\b)|.*(?:[iI][nN][tT][eE][lL].*[vV]7|[vV]7.*[iI][nN][tT][eE][lL]))\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*1.09\",\"leftOperand\":\"Region\",\"rightVal\":\"^([wW][eE][sS][tT][eE][uU][rR][oO][pP][eE]|[wW][eE][sS][tT]\\\\ [eE][uU][rR][oO][pP][eE]|[eE][uU]\\\\ [wW][eE][sS][tT]\\\\ \\\\([aA][mM][sS][tT][eE][rR][dD][aA][mM]\\\\))$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*1.17\",\"leftOperand\":\"Region\",\"rightVal\":\"^([nN][oO][rR][tT][hH][eE][uU][rR][oO][pP][eE]|[nN][oO][rR][tT][hH]\\\\ [eE][uU][rR][oO][pP][eE]|[eE][uU]\\\\ [nN][oO][rR][tT][hH]\\\\ \\\\([dD][uU][bB][lL][iI][nN]\\\\))$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*1.11\",\"leftOperand\":\"Region\",\"rightVal\":\"^([fF][rR][aA][nN][cC][eE][cC][eE][nN][tT][rR][aA][lL]|[fF][rR][aA][nN][cC][eE]\\\\ [cC][eE][nN][tT][rR][aA][lL])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*1.11\",\"leftOperand\":\"Region\",\"rightVal\":\"^([fF][rR][aA][nN][cC][eE][sS][oO][uU][tT][hH]|[fF][rR][aA][nN][cC][eE]\\\\ [sS][oO][uU][tT][hH])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*1.09\",\"leftOperand\":\"Region\",\"rightVal\":\"^([nN][oO][rR][wW][aA][yY][eE][aA][sS][tT]|[nN][oO][rR][wW][aA][yY]\\\\ [eE][aA][sS][tT])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*1.09\",\"leftOperand\":\"Region\",\"rightVal\":\"^([nN][oO][rR][wW][aA][yY][wW][eE][sS][tT]|[nN][oO][rR][wW][aA][yY]\\\\ [wW][eE][sS][tT])$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]*1.08\",\"leftOperand\":\"Region\",\"rightVal\":\"^([sS][oO][uU][tT][hH][eE][aA][sS][tT][aA][sS][iI][aA]|[sS][oO][uU][tT][hH][eE][aA][sS][tT]\\\\ [aA][sS][iI][aA]|[sS][oO][uU][tT][hH][eE][aA][sS][tT]\\\\ [aA][sS][iI][aA]\\\\ \\\\([sS][iI][nN][gG][aA][pP][oO][rR][eE]\\\\))$\"}},{\"criteriaContext\":{\"operator\":\"Default\",\"rightValType\":\"static\",\"resultValType\":\"expression\",\"resultVal\":\"[\\\"BaseCost\\\"]\"}}]},{\"originalName\":\"Currency\",\"mergedName\":\"Currency\",\"fromId\":\"unknown\"},{\"originalName\":\"VMMarker\",\"mergedName\":\"VMMarker\",\"fromId\":\"unknown\"},{\"originalName\":\"BillingSubcategory\",\"mergedName\":\"BillingSubcategory\",\"fromId\":\"unknown\"},{\"originalName\":\"VMBillingSubcategory\",\"mergedName\":\"VMBillingSubcategory\",\"fromId\":\"unknown\"},{\"originalName\":\"[Added column]\",\"mergedName\":\"Month\",\"fromId\":null,\"isNewItem\":true,\"newItemData\":[{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"column\",\"resultVal\":\"MonthRange29\",\"leftOperand\":\"MonthRaw\",\"rightVal\":\"^(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-?02(?:-?[0-9]{2})?(?:T.*)?$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"column\",\"resultVal\":\"MonthRange28\",\"leftOperand\":\"MonthRaw\",\"rightVal\":\"^[0-9]{4}-?02(?:-?[0-9]{2})?(?:T.*)?$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"column\",\"resultVal\":\"MonthRange30\",\"leftOperand\":\"MonthRaw\",\"rightVal\":\"^[0-9]{4}-?(?:04|06|09|11)(?:-?[0-9]{2})?(?:T.*)?$\"}},{\"criteriaContext\":{\"operator\":\"regex\",\"rightValType\":\"static\",\"resultValType\":\"column\",\"resultVal\":\"MonthRange31\",\"leftOperand\":\"MonthRaw\",\"rightVal\":\"^([0-9]{4})-?0?([1-9]|1[0-2])(?:-?[0-9]{2})?(?:T.*)?$\"}},{\"criteriaContext\":{\"operator\":\"Default\",\"rightValType\":\"static\",\"resultValType\":\"column\",\"resultVal\":\"MonthRaw\"}}]},{\"originalName\":\"[Added column]\",\"mergedName\":\"SubscriptionID\",\"fromId\":null,\"isNewItem\":true,\"newItemData\":[{\"criteriaContext\":{\"operator\":\"Default\",\"rightValType\":\"static\",\"resultValType\":\"static\",\"resultVal\":\"{Subscription:id}\"}}]},{\"originalName\":\"[Added column]\",\"mergedName\":\"SubscriptionName\",\"fromId\":null,\"isNewItem\":true,\"newItemData\":[{\"criteriaContext\":{\"operator\":\"Default\",\"rightValType\":\"static\",\"resultValType\":\"static\",\"resultVal\":\"{Subscription:label}\"}}]},{\"originalName\":\"[Added column]\",\"mergedName\":\"ServiceGroup\",\"fromId\":null,\"isNewItem\":true,\"newItemData\":[{\"criteriaContext\":{\"leftOperand\":\"VMMarker\",\"operator\":\"isNotNull\",\"resultValType\":\"static\",\"resultVal\":\"VM Costs\"}},{\"criteriaContext\":{\"operator\":\"Default\",\"rightValType\":\"static\",\"resultValType\":\"static\",\"resultVal\":\"Storage Costs\"}}]}]}",
+        "queryType": 7,
+        "size": 0,
+        "title": "Current vs Projected Monthly Costs Using Historic Data",
+        "showExportToExcel": true,
+        "gridSettings": {
+          "rowLimit": 10000,
+          "labelSettings": [
+            {
+              "columnId": "BaseCost",
+              "label": "ActualHistoricCost"
+            }
+          ],
+          "formatters": [
+            {
+              "columnMatch": "VMMarker",
+              "formatter": 5
+            },
+            {
+              "columnMatch": "VMBillingSubcategory",
+              "formatter": 5
+            },
+            {
+              "columnMatch": "MonthRaw",
+              "formatter": 5
+            },
+            {
+              "columnMatch": "MonthSort",
+              "formatter": 5
+            },
+            {
+              "columnMatch": "MonthRange28",
+              "formatter": 5
+            },
+            {
+              "columnMatch": "MonthRange29",
+              "formatter": 5
+            },
+            {
+              "columnMatch": "MonthRange30",
+              "formatter": 5
+            },
+            {
+              "columnMatch": "MonthRange31",
+              "formatter": 5
+            },
+            {
+              "columnMatch": "BaseCost",
+              "formatter": 0,
+              "formatOptions": {
+                "aggregation": "Sum"
+              },
+              "numberFormat": {
+                "unit": 0,
+                "options": {
+                  "style": "decimal",
+                  "minimumFractionDigits": 2,
+                  "maximumFractionDigits": 2
+                }
+              }
+            },
+            {
+              "columnMatch": "IncreaseAmount",
+              "formatter": 0,
+              "formatOptions": {
+                "aggregation": "Sum"
+              },
+              "numberFormat": {
+                "unit": 0,
+                "options": {
+                  "style": "decimal",
+                  "minimumFractionDigits": 2,
+                  "maximumFractionDigits": 2
+                }
+              }
+            },
+            {
+              "columnMatch": "ProjectedCost",
+              "formatter": 0,
+              "formatOptions": {
+                "aggregation": "Sum"
+              },
+              "numberFormat": {
+                "unit": 0,
+                "options": {
+                  "style": "decimal",
+                  "minimumFractionDigits": 2,
+                  "maximumFractionDigits": 2
+                }
+              }
+            },
+            {
+              "columnMatch": "IncreasePercent",
+              "formatter": 0,
+              "formatOptions": {
+                "aggregation": "None"
+              }
+            }
+          ],
+          "hierarchySettings": {
+            "treeType": 1,
+            "groupBy": [
+              "Month",
+              "Region",
+              "SubscriptionName",
+              "ServiceGroup"
+            ],
+            "finalBy": "BillingSubcategory",
+            "expandTopLevel": false
+          },
+          "sortBy": [
+            {
+              "itemKey": "MonthSort",
+              "sortOrder": 1
+            },
+            {
+              "itemKey": "Region",
+              "sortOrder": 1
+            }
+          ]
+        }
+      },
+      "isHiddenWhenLocked": false
+    },
+    {
+      "type": 3,
+      "name": "VM Cost API",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "{\"version\":\"Merge/1.0\",\"merges\":[{\"id\":\"vm-cost-details\",\"mergeType\":\"table\",\"leftTable\":\"VM cost API\"}],\"projectRename\":[{\"originalName\":\"[VM cost API].MonthRaw\",\"mergedName\":\"MonthRaw\",\"fromId\":\"vm-cost-details\"},{\"originalName\":\"[VM cost API].Region\",\"mergedName\":\"Region\",\"fromId\":\"vm-cost-details\"},{\"originalName\":\"[VM cost API].BillingSubcategory\",\"mergedName\":\"BillingSubcategory\",\"fromId\":\"vm-cost-details\"},{\"originalName\":\"[VM cost API].BaseCost\",\"mergedName\":\"BaseCost\",\"fromId\":\"vm-cost-details\"},{\"originalName\":\"[VM cost API].Currency\",\"mergedName\":\"Currency\",\"fromId\":\"vm-cost-details\"}]}",
+        "queryType": 7,
+        "size": 0,
+        "title": "VM Cost API",
+        "showExportToExcel": true,
+        "gridSettings": {
+          "rowLimit": 10000,
+          "labelSettings": [
+            {
+              "columnId": "MonthRaw",
+              "label": "Billing Month"
+            },
+            {
+              "columnId": "BaseCost",
+              "label": "ActualHistoricCost"
+            }
+          ],
+          "formatters": [
+            {
+              "columnMatch": "BaseCost",
+              "formatter": 0,
+              "formatOptions": {
+                "aggregation": "Sum"
+              },
+              "numberFormat": {
+                "unit": 0,
+                "options": {
+                  "style": "decimal",
+                  "minimumFractionDigits": 2,
+                  "maximumFractionDigits": 2
+                }
+              }
+            }
+          ]
+        }
+      },
+      "isHiddenWhenLocked": false
+    },
+    {
+      "type": 3,
+      "name": "Storage Cost API",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "{\"version\":\"Merge/1.0\",\"merges\":[{\"id\":\"storage-cost-details\",\"mergeType\":\"table\",\"leftTable\":\"Storage cost API\"}],\"projectRename\":[{\"originalName\":\"[Storage cost API].MonthRaw\",\"mergedName\":\"MonthRaw\",\"fromId\":\"storage-cost-details\"},{\"originalName\":\"[Storage cost API].Region\",\"mergedName\":\"Region\",\"fromId\":\"storage-cost-details\"},{\"originalName\":\"[Storage cost API].BillingSubcategory\",\"mergedName\":\"BillingSubcategory\",\"fromId\":\"storage-cost-details\"},{\"originalName\":\"[Storage cost API].BaseCost\",\"mergedName\":\"BaseCost\",\"fromId\":\"storage-cost-details\"},{\"originalName\":\"[Storage cost API].Currency\",\"mergedName\":\"Currency\",\"fromId\":\"storage-cost-details\"}]}",
+        "queryType": 7,
+        "size": 0,
+        "title": "Storage Cost API",
+        "showExportToExcel": true,
+        "gridSettings": {
+          "rowLimit": 10000,
+          "labelSettings": [
+            {
+              "columnId": "MonthRaw",
+              "label": "Billing Month"
+            },
+            {
+              "columnId": "BaseCost",
+              "label": "ActualHistoricCost"
+            }
+          ],
+          "formatters": [
+            {
+              "columnMatch": "BaseCost",
+              "formatter": 0,
+              "formatOptions": {
+                "aggregation": "Sum"
+              },
+              "numberFormat": {
+                "unit": 0,
+                "options": {
+                  "style": "decimal",
+                  "minimumFractionDigits": 2,
+                  "maximumFractionDigits": 2
+                }
+              }
+            }
+          ]
+        }
+      },
+      "isHiddenWhenLocked": false
+    }
+  ],
+  "fallbackResourceIds": [],
+  "$schema": "https://github.com/microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}
